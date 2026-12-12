@@ -1,0 +1,13 @@
+# Deploy:  wrangler deploy      (or paste homework-photo-worker.js in the Cloudflare dashboard: Workers > Create > Edit code)
+name = "edunest-homework-photos"
+main = "homework-photo-worker.js"
+compatibility_date = "2026-01-01"
+
+[[r2_buckets]]
+binding = "HW_BUCKET"
+bucket_name = "edunest-homework"        # R2 > Create bucket (any name)
+
+[vars]
+FIREBASE_PROJECTS = "edunest-60b0e"     # your Firebase project id (more than one: "id1,id2")
+# PUBLIC_BASE = "https://photos.yourschool.org"
+# ALLOWED_ORIGINS = "https://your-apps-address"

@@ -208,6 +208,7 @@ function firebaseApi(cfg = CFG.firebase, name) {
     signIn: (email, pw) => wrap(F.signInWithEmailAndPassword(auth, email, pw)),
     signOut: () => F.signOut(auth),
     claims: async (refresh) => auth.currentUser ? (await F.getIdTokenResult(auth.currentUser, !!refresh)).claims : {},
+    idToken: async () => auth.currentUser ? F.getIdToken(auth.currentUser) : '',      // the login token the homework photo worker checks (web apps 1.8.4)
     changePassword: async (pw, current) => {
       const u = auth.currentUser;
       if (current) await wrap(F.reauthenticateWithCredential(u, F.EmailAuthProvider.credential(u.email, current)));
@@ -322,6 +323,11 @@ function multiApi() {
       const u = (k) => [...new Set(all.flatMap((c) => (Array.isArray(c[k]) ? c[k].map(String) : [])))];
       return { ...all[0], a: u('a'), s: u('s'), pr: all.some((c) => String(c.pr || '') === '1') ? '1' : '', np: all.some((c) => String(c.np || '') === '1') ? '1' : '' };
     },
+    /// the token of the Firebase project that holds this section (a teacher with sections in two projects is logged in to both)
+    idToken: async (secId) => {
+      for (const [p] of live()) { try { const c = (await p.claims(false)) || {}; if (!secId || (Array.isArray(c.s) ? c.s : []).map(String).includes(String(secId))) return p.idToken(); } catch { /* offline */ } }
+      return '';
+    },
     changePassword: async (pw, current) => { for (const [p] of live()) await p.changePassword(pw, current); },
     getCache: read('getCache'),
     getServer: read('getServer'),
@@ -332,6 +338,41 @@ function multiApi() {
     removeField: (path, field, extra) => target(path).removeField(path, field, extra),
     saveCells: (path, head, cells, by, ulClear) => target(path).saveCells(path, head, cells, by, ulClear),
   };
+}
+
+// ------------------------------------------------------------------ homework photos (Cloudflare R2 through the school's upload worker, web apps 1.8.4)
+// config.js: imageUpload: { url: 'https://....workers.dev' }. Empty = no photo button. The Firestore homework only holds the photo links (attachments).
+export const IMG_URL = String((CFG.imageUpload && CFG.imageUpload.url) || '').replace(/\/+$/, '');
+export const IMG_MAX = 4;                                                  // photos per subject per day
+export const isImageUrl = (u) => /\.(jpe?g|png|webp|gif)(\?[^#]*)?(#.*)?$/i.test(String(u || ''));
+/// A phone photo (4-8 MB) becomes a ~150-300 KB JPEG: longest side 1280 px, quality 0.78. Camera rotation is applied by the browser.
+export async function shrinkImage(file, maxSide = 1280, quality = 0.78) {
+  if (!file || !/^image\//.test(file.type || '')) throw new AppError('image', 'This is not a photo');
+  let bmp;
+  try { bmp = await createImageBitmap(file, { imageOrientation: 'from-image' }); } catch { bmp = null; }
+  if (!bmp) {
+    bmp = await new Promise((res, rej) => { const im = new Image(), u = URL.createObjectURL(file); im.onload = () => { URL.revokeObjectURL(u); res(im); }; im.onerror = () => rej(new AppError('image', 'This photo cannot be read')); im.src = u; });
+  }
+  const w0 = bmp.width || bmp.naturalWidth, h0 = bmp.height || bmp.naturalHeight, k = Math.min(1, maxSide / Math.max(w0, h0));
+  const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w0 * k)); c.height = Math.max(1, Math.round(h0 * k));
+  const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(bmp, 0, 0, c.width, c.height);
+  if (bmp.close) bmp.close();
+  const blob = await new Promise((res) => c.toBlob(res, 'image/jpeg', quality));
+  if (!blob) throw new AppError('image', 'This photo cannot be prepared');
+  return blob;
+}
+/// Sends one prepared photo to the worker; returns the public link. Only a logged-in teacher of that section is accepted by the worker.
+export async function uploadHomeworkPhoto(secId, date, blob) {
+  if (!IMG_URL) throw new AppError('image', 'Photo upload is not set up (config.js: imageUpload)');
+  if (DEMO) return URL.createObjectURL(blob);
+  const a = await api(), tok = await a.idToken(secId);
+  if (!tok) throw new AppError('image', 'Please sign in again');
+  let r;
+  try { r = await fetch(`${IMG_URL}/upload?sec=${encodeURIComponent(secId)}&date=${encodeURIComponent(date)}`, { method: 'POST', headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'image/jpeg' }, body: blob }); }
+  catch { throw new AppError('image', 'No internet. The photo was not sent.'); }
+  let j = {}; try { j = await r.json(); } catch { /* not json */ }
+  if (!r.ok || !j.url) throw new AppError('image', j.error || ('The photo was not accepted (' + r.status + ')'));
+  return j.url;
 }
 
 let _api;

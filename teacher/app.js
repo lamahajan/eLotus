@@ -7,6 +7,7 @@ import {
   CFG, DOMAIN, sheetPath, h, icon, clear, applyTheme, registerSW, api, getFresh, claims, loginErrorText, errorText,
   Prefs, istDay, niceDate, shortDate, weekDay, dayMon, btn, iconBtn, setBusy, field, snackbar, dialog, sheet, pushPage, dropAllLayers, topBar,
   watchScroll, pullToRefresh, messageBox, skeleton, avatarLetter, hueClass, demoBanner, installCard, offlineChip, spinner, ripple, brandMark, brandDot, siteUrl, themeBtn, greeting, todayLong,
+  IMG_URL, IMG_MAX, isImageUrl, shrinkImage, uploadHomeworkPhoto,
 } from '../assets/core.js';
 
 const HOUR = 3600e3, MIN = 60e3;
@@ -921,7 +922,9 @@ function openSection(t, secId, date) {
 
 /// Write / change / remove one subject's homework. Attachments are links (Google Drive, YouTube, website ...).
 function editSheet(t, secId, date, key, current, done) {
-  const links = [...(current?.att || [])];
+  const links = (current?.att || []).filter((u) => !isImageUrl(u));
+  const photos = (current?.att || []).filter((u) => isImageUrl(u));          // homework photos (R2 links); shown as thumbnails, saved together with the links
+  let sending = 0;
   const err = h('div', { class: 'login-err', role: 'alert', hidden: true });
   const showErr = (m) => { err.hidden = !m; clear(err).append(icon('error'), h('span', null, m || '')); };
   const fText = field({ label: 'Homework', multiline: true, rows: 5, maxlength: MAX_TEXT, value: current?.text || '', helper: 'e.g. Page 45, do Q1 to Q5 in your notebook' });
@@ -933,6 +936,31 @@ function editSheet(t, secId, date, key, current, done) {
       h('a', { class: 'li-body', href: u, target: '_blank', rel: 'noopener noreferrer', style: { color: 'inherit', textDecoration: 'none' } }, h('div', { class: 'li-title' }, u)),
       iconBtn('close', () => { links.splice(i, 1); drawLinks(); }, 'Remove link'))));
   };
+  // ---- photos (only when config.js has imageUpload.url)
+  const photoGrid = h('div', { class: 'ph-edit' });
+  const drawPhotos = () => {
+    clear(photoGrid);
+    photos.forEach((u, i) => photoGrid.append(h('div', { class: 'ph-th' }, h('img', { src: u, alt: 'Photo ' + (i + 1), loading: 'lazy' }),
+      iconBtn('close', () => { photos.splice(i, 1); drawPhotos(); }, 'Remove photo', 'ph-x'))));
+    for (let i = 0; i < sending; i++) photoGrid.append(h('div', { class: 'ph-th ph-busy' }, spinner(28)));
+  };
+  const fileIn = h('input', { type: 'file', accept: 'image/*', multiple: true, hidden: true });
+  fileIn.addEventListener('change', async () => {
+    const files = [...fileIn.files].slice(0, Math.max(0, IMG_MAX - photos.length - sending)); fileIn.value = '';
+    if (!files.length) return showErr(`At most ${IMG_MAX} photos`);
+    showErr(null);
+    for (const f of files) {
+      sending++; drawPhotos(); setBusy(bSave, true);
+      try { photos.push(await uploadHomeworkPhoto(secId, date, await shrinkImage(f))); }
+      catch (e) { showErr(errorText(e)); }
+      finally { sending--; drawPhotos(); if (!sending) setBusy(bSave, false); }
+    }
+  });
+  const photoBox = IMG_URL ? h('div', { class: 'ph-box' },
+    h('div', { class: 'section-label', style: { margin: '14px 0 6px' } }, `Photos (${IMG_MAX} at most)`),
+    photoGrid, fileIn,
+    btn('tonal', 'Add photo', () => { if (photos.length + sending >= IMG_MAX) return showErr(`At most ${IMG_MAX} photos`); fileIn.click(); }, { icon: 'add_a_photo' }),
+    h('div', { class: 'sub', style: { margin: '6px 0 0', fontSize: '12px' } }, 'Take a photo of the board / notebook page, or pick one from the gallery. It is made small before it is sent.')) : null;
   function addLink() {
     let u = fLink.input.value.trim();
     if (!u) return true;
@@ -945,13 +973,14 @@ function editSheet(t, secId, date, key, current, done) {
     return true;
   }
   async function save() {
+    if (sending) return showErr('A photo is still being sent. Wait a moment.');
     if (!addLink()) return;
     const text = fText.input.value.trim();
-    if (!text && !links.length) return showErr('Write the homework or add a link');
+    if (!text && !links.length && !photos.length) return showErr('Write the homework or add a photo / link');
     if (text.length > MAX_TEXT) return showErr(`Too long (at most ${MAX_TEXT} characters)`);
     showErr(null); setBusy(bSave, true);
     try {
-      await Repo.save({ secId, date, key, subjectName: t.nameOf(key), teacherName: t.name, text, links });
+      await Repo.save({ secId, date, key, subjectName: t.nameOf(key), teacherName: t.name, text, links: [...photos, ...links] });
       done('saved');
     } catch (e) { showErr(errorText(e)); setBusy(bSave, false); }
   }
@@ -964,13 +993,14 @@ function editSheet(t, secId, date, key, current, done) {
   }
   const bSave = btn('filled', 'Save', save, { icon: 'check', class: 'btn-big' });
   const bDel = current ? btn('danger', 'Remove', remove, { icon: 'delete' }) : null;
-  drawLinks();
+  drawLinks(); drawPhotos();
   if (!current) setTimeout(() => fText.input.focus(), 320);
   return h('div', null,
     h('div', { style: { display: 'flex', gap: '14px', alignItems: 'center', marginBottom: '20px' } },
       h('div', { class: 'hw-ic ' + hueClass(key), style: { width: '48px', height: '48px', borderRadius: '16px' } }, t.nameOf(key).slice(0, 2).toUpperCase()),
       h('div', null, h('h3', null, t.nameOf(key)), h('div', { class: 'sub', style: { margin: 0 } }, `${sectionText(secId)}  ·  ${niceDate(date)}`))),
     fText,
+    photoBox,
     h('div', { class: 'link-add' }, fLink, iconBtn('add_link', () => addLink(), 'Add link', 'tonal')),
     linkList, err,
     h('div', { class: 'sheet-actions' }, bDel, h('span', { class: 'grow' }), bSave));
@@ -1004,6 +1034,7 @@ function openMarks(t, secId) {
       for (const [k, x] of Object.entries(subs || {})) {
         if (!mine.includes(k)) continue;
         const o = out.get(k) || { key: k, name: x.n || t.nameOf(k), mx: {} };
+        if (x.g) { o.g = x.g; for (const c of Object.keys(x.gc || {})) o.mx[c] = o.mx[c] || 1; }   // grade-only subject
         for (const [c, m] of Object.entries(x.mx || {})) o.mx[c] = Math.max(o.mx[c] || 0, Number(m) || 0);
         out.set(k, o);
       }
@@ -1015,7 +1046,8 @@ function openMarks(t, secId) {
   const subsFor = () => subjects().filter((s) => s.mx[st.code]);
   const asName = (c) => st.cfg?.as?.[c] || c;
   /// A row's current value. A locked row (a mark already saved, not unlocked by the school) can't change: it always counts as its saved value.
-  const val = (r) => (r.locked ? r.orig : mkParse(r.input.value, r.max));
+  const parse = (r, text) => (r.g ? text : mkParse(text, r.max));   // a grade comes from a list: "A" is a grade, not Absent
+  const val = (r) => (r.locked ? r.orig : parse(r, r.input.value));
   const dirty = () => st.rows.filter((r) => !r.locked && val(r) !== r.orig).length;
 
   function fix() {
@@ -1085,7 +1117,9 @@ function openMarks(t, secId) {
     if (st.sheetErr) { sheetBox.append(messageBox('wifi_off', errorText(st.sheetErr), () => loadSheet(true))); return; }
     const keys = st.cfg.keys || {};
     const max = Number(keys && Object.values(keys).map((s) => s?.[st.subj]?.mx?.[st.code]).find((m) => m)) || 0;
-    const studs = (st.cfg.st || []).filter((x) => Number(keys[x.k]?.[st.subj]?.mx?.[st.code]) > 0)
+    const grades = Object.values(keys).map((s) => s?.[st.subj]?.g).find((g) => g) || null;
+    const has = (s) => (s?.g ? s.gc?.[st.code] : Number(s?.mx?.[st.code]) > 0);
+    const studs = (st.cfg.st || []).filter((x) => has(keys[x.k]?.[st.subj]))
       .sort((p, q) => (Number(p.r) || 9999) - (Number(q.r) || 9999) || String(p.n).localeCompare(String(q.n)));
     const m = st.sheet?.m || {};
     const ul = st.sheet?.ul && typeof st.sheet.ul === 'object' ? st.sheet.ul : {};
@@ -1100,13 +1134,16 @@ function openMarks(t, secId) {
       clear(bSaveLabel).append(d ? `Save ${d} ${d === 1 ? 'change' : 'changes'}` : 'Saved');
     };
     st.rows = studs.map((x) => {
-      const mx = Number(keys[x.k][st.subj].mx[st.code]) || max;
-      const orig = m[x.a] === undefined ? '' : (String(m[x.a]).toUpperCase() === 'AB' ? 'AB' : Number(m[x.a]));
+      const mx = Number(keys[x.k][st.subj].mx?.[st.code]) || max, g = keys[x.k][st.subj].g || null;
+      const orig = m[x.a] === undefined ? '' : (String(m[x.a]).toUpperCase() === 'AB' ? 'AB' : g ? String(m[x.a]) : Number(m[x.a]));
       const locked = orig !== '' && ul[x.a] !== true;
-      const input = h('input', { class: 'mk-in', type: 'text', inputmode: 'decimal', autocomplete: 'off', enterkeyhint: 'next', value: locked && !seeAll ? '' : mkShow(orig), placeholder: locked && !seeAll ? '🔒' : '', 'aria-label': `${x.n} marks out of ${mx}` });
+      const input = g ? h('select', { class: 'mk-in', 'aria-label': `${x.n} grade` },
+        [...new Set(['', ...g, 'AB', String(orig)])].map((v) => h('option', { value: v }, v || (locked && !seeAll ? '🔒' : '–'))))
+        : h('input', { class: 'mk-in', type: 'text', inputmode: 'decimal', autocomplete: 'off', enterkeyhint: 'next', value: locked && !seeAll ? '' : mkShow(orig), placeholder: locked && !seeAll ? '🔒' : '', 'aria-label': `${x.n} marks out of ${mx}` });
       const ab = h('button', { class: 'mk-ab', type: 'button', 'aria-label': 'Absent', title: 'Absent' }, 'AB');
       const row = h('div', { class: 'mk-row' }, h('div', { class: 'mk-roll' }, x.r || ''), h('div', { class: 'mk-name' }, h('b', null, x.n), h('small', null, 'Adm ' + x.a)), input, ab);
-      const r = { adm: x.a, max: mx, orig, input, row, locked };
+      if (g) input.value = locked && !seeAll ? '' : String(orig);
+      const r = { adm: x.a, max: mx, g, orig, input, row, locked };
       r.lock = (on) => {
         r.locked = on; input.disabled = on; ab.disabled = on;
         row.classList.toggle('lk', on); row.classList.toggle('ul', !on && r.orig !== '' && ul[x.a] === true);
@@ -1115,7 +1152,7 @@ function openMarks(t, secId) {
       r.lock(locked);
       const check = () => {
         if (r.locked) { upd(); return; }
-        const v = mkParse(input.value, mx);
+        const v = parse(r, input.value);
         row.classList.toggle('bad', v === false); row.classList.toggle('chg', v !== false && v !== orig); ab.classList.toggle('on', v === 'AB'); upd();
       };
       input.addEventListener('input', check);
@@ -1132,7 +1169,7 @@ function openMarks(t, secId) {
           setTimeout(() => next.scrollIntoView({ block: 'center', behavior: 'smooth' }), 100);
         }
       });
-      ab.addEventListener('click', () => { input.value = mkParse(input.value, mx) === 'AB' ? '' : 'AB'; check(); });
+      ab.addEventListener('click', () => { input.value = parse(r, input.value) === 'AB' ? '' : 'AB'; check(); });
       setTimeout(check, 0);
       return r;
     });
@@ -1142,7 +1179,7 @@ function openMarks(t, secId) {
       const cells = {}, relock = [];
       for (const r of st.rows) {
         if (r.locked) continue;
-        const v = mkParse(r.input.value, r.max);
+        const v = parse(r, r.input.value);
         if (v === false) { r.input.focus(); return snackbar(`Marks must be 0 to ${r.max} or AB`); }
         if (v !== r.orig) { cells[r.adm] = v === '' ? null : v; if (ul[r.adm] === true) relock.push(r.adm); }
       }
@@ -1165,8 +1202,8 @@ function openMarks(t, secId) {
     const by = st.sheet?.by ? `Last saved by ${st.sheet.by}` : 'Nothing saved yet';
     sheetBox.append(
       h('div', { class: 'section-label', style: { display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' } },
-        `${subName} · ${asName(st.code)} · Max ${max}`, count),
-      h('div', { class: 'mk-help' }, `Type marks, or tap AB for absent. ${by}.${st.rows.some((r) => r.locked) ? ' 🔒 Marks already saved are locked — ask the school office to unlock one for a correction.' : ''}`),
+        `${subName} · ${asName(st.code)} · ${grades ? 'Grade' : 'Max ' + max}`, count),
+      h('div', { class: 'mk-help' }, `${grades ? 'Choose a grade' : 'Type marks'}, or tap AB for absent. ${by}.${st.rows.some((r) => r.locked) ? ' 🔒 Marks already saved are locked — ask the school office to unlock one for a correction.' : ''}`),
       studs.length ? h('div', { class: 'mk-list' }, st.rows.map((r) => r.row)) : messageBox('groups', 'No student of this section has this subject.'),
       saveBar);
     saveBar.append(bSave);

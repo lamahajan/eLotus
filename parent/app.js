@@ -10,6 +10,7 @@ import {
   loginErrorText, errorText, Prefs, istDay, parseYmd, niceDate, shortDate, dayMon, weekDay, rupees, dateTimeText, btn, iconBtn, setBusy, field,
   snackbar, dialog, sheet, pushPage, dropAllLayers, topBar, watchScroll, pullToRefresh, messageBox, skeleton, avatarLetter, hueClass,
   demoBanner, installCard, offlineChip, spinner, ripple, brandMark, siteUrl, themeBtn, upiLink, upiParam, isPhone, greeting, todayLong, time12,
+  isImageUrl, pushLayer, popLayer,
 } from '../assets/core.js';
 
 const HOUR = 3600e3, MIN = 60e3;
@@ -660,7 +661,7 @@ function showHome() {
         h('div', { class: 'section-label' }, 'Payment receipts'),
         s.receipts.length
           ? h('div', { class: 'list' }, s.receipts.map((r) => h('div', { class: 'li' }, h('div', { class: 'li-lead' }, icon('receipt_long')),
-            h('div', { class: 'li-body' }, h('div', { class: 'li-title' }, 'Receipt ' + r.no), h('div', { class: 'li-sub' }, [shortDate(r.date), r.mode].filter(Boolean).join('  ·  '))),
+            h('div', { class: 'li-body' }, h('div', { class: 'li-title' }, 'Voucher ' + r.no), h('div', { class: 'li-sub' }, [shortDate(r.date), r.mode].filter(Boolean).join('  ·  '))),
             h('div', { class: 'amount' }, rupees(r.amt)))))
           : h('div', { class: 'hw-none' }, icon('receipt_long'), 'No payments recorded yet'),
         h('div', { class: 'foot-note' }, 'Fee details are synced from the school office. If anything looks incorrect, please contact the school office.')));
@@ -795,9 +796,42 @@ function hwCard(it, doneKey) {
       h('div', { class: 'hw-top' }, h('span', { class: 'hw-sub ' + hueClass(it.key), style: { padding: '2px 8px', borderRadius: '999px', fontSize: '10px', fontWeight: 750, textTransform: 'uppercase' } }, it.subject),
         it.teacher ? h('span', { class: 'hw-teacher' }, it.teacher) : null),
       it.text ? h('div', { class: 'hw-text' }, it.text) : null,
-      it.att.length ? h('div', { class: 'hw-links' }, it.att.map((u, j) => ripple(h('a', { class: 'chip link', href: u, target: '_blank', rel: 'noopener noreferrer' },
-        icon('attach_file'), h('span', null, it.att.length === 1 ? 'Open attachment' : `Attachment ${j + 1}`), h('small', { style: { opacity: 0.7, fontWeight: 400 } }, host(u)))))) : null));
+      photosOf(it.att),
+      linksOf(it.att)));
   return box;
+
+  function linksOf(att) {
+    const ls = att.filter((u) => !isImageUrl(u));
+    return ls.length ? h('div', { class: 'hw-links' }, ls.map((u, j) => ripple(h('a', { class: 'chip link', href: u, target: '_blank', rel: 'noopener noreferrer' },
+      icon('attach_file'), h('span', null, ls.length === 1 ? 'Open attachment' : `Attachment ${j + 1}`), h('small', { style: { opacity: 0.7, fontWeight: 400 } }, host(u)))))) : null;
+  }
+}
+
+/// Homework photos (1.8.4): 1 photo = one wide picture, 2+ = a small grid; a tap opens the full picture (swipe / arrows for the next one, Android back closes it).
+function photosOf(att) {
+  const ps = att.filter((u) => isImageUrl(u));
+  if (!ps.length) return null;
+  return h('div', { class: 'hw-photos n' + Math.min(ps.length, 4) }, ps.slice(0, 4).map((u, i) => h('button', { class: 'hw-photo', type: 'button', 'aria-label': `Open photo ${i + 1} of ${ps.length}`, onclick: () => lightbox(ps, i) },
+    h('img', { src: u, alt: `Homework photo ${i + 1}`, loading: 'lazy', decoding: 'async' }))));
+}
+function lightbox(list, start) {
+  let i = start;
+  const img = h('img', { class: 'lb-img', alt: '' });
+  const cnt = h('div', { class: 'lb-count' });
+  const open = h('a', { class: 'lb-open', target: '_blank', rel: 'noopener noreferrer' }, icon('open_in_new'), h('span', null, 'Open original'));
+  const show = (k) => { i = (k + list.length) % list.length; img.src = list[i]; img.alt = `Homework photo ${i + 1}`; open.href = list[i]; cnt.textContent = list.length > 1 ? `${i + 1} / ${list.length}` : ''; };
+  const prev = list.length > 1 ? ripple(h('button', { type: 'button', class: 'icon-btn lb-nav lb-prev', onclick: () => show(i - 1), 'aria-label': 'Previous photo', title: 'Previous photo' }, icon('chevron_right', 'flip'))) : null;
+  const next = list.length > 1 ? iconBtn('chevron_right', () => show(i + 1), 'Next photo', 'lb-nav lb-next') : null;
+  const layer = h('div', { class: 'layer lightbox', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Homework photo' },
+    h('div', { class: 'lb-top' }, iconBtn('close', () => popLayer(), 'Close', 'lb-close'), cnt, open), img, prev, next);
+  let x0 = null;
+  layer.addEventListener('touchstart', (e) => { x0 = e.touches.length === 1 ? e.touches[0].clientX : null; }, { passive: true });
+  layer.addEventListener('touchend', (e) => { if (x0 == null || list.length < 2) return; const dx = e.changedTouches[0].clientX - x0; x0 = null; if (Math.abs(dx) > 60) show(i + (dx < 0 ? 1 : -1)); }, { passive: true });
+  layer.addEventListener('click', (e) => { if (e.target === layer) popLayer(); });
+  document.body.append(layer);
+  requestAnimationFrame(() => layer.classList.add('open'));
+  show(i);
+  pushLayer(() => { layer.classList.remove('open'); setTimeout(() => layer.remove(), 220); });
 }
 
 /// "Older homework": 8 to 60 days ago, 7 days at a time while the parent scrolls, phone copy first.

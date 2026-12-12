@@ -56,9 +56,10 @@ function seed() {
   };
   const hw = (sec, i, subjects) => { docs[`homework/${sec}_${istDay(i)}`] = { secId: sec, date: istDay(i), upd: Date.now(), subjects }; };
   const it = (name, text, teacher, attachments = []) => ({ name, text, teacher, attachments, updatedAt: Date.now() });
+  const img = (n) => new URL('./demo-img/' + n, import.meta.url).href;       // sample homework photos (only in demo mode)
   hw('5TH-A', 0, {
-    maths: it('Mathematics', 'Page 45, do Q1 to Q5 in your notebook. Take care with the fraction sums.', 'Ravi Kumar'),
-    english: it('English', 'Write 10 lines on "My Favourite Festival". Learn spellings of lesson 6.', 'Ravi Kumar', ['https://drive.google.com/file/d/demo']),
+    maths: it('Mathematics', 'Page 45, do Q1 to Q5 in your notebook. Take care with the fraction sums.', 'Ravi Kumar', [img('hw-board.jpg'), img('hw-maths.jpg')]),
+    english: it('English', 'Write 10 lines on "My Favourite Festival". Learn spellings of lesson 6.', 'Ravi Kumar', [img('hw-english.jpg'), 'https://drive.google.com/file/d/demo']),
     hindi: it('Hindi', 'Learn the question-answers of lesson 7.', 'Sunita Verma'),
   });
   hw('5TH-A', 1, { science: it('Science', 'Draw and label the parts of a plant.', 'Meena Gill'), maths: it('Mathematics', 'Learn tables 12 to 15.', 'Ravi Kumar') });

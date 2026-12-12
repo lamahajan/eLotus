@@ -17,6 +17,8 @@ window.EDUNEST = {
   firebaseMore: [
     // { name: 'Primary wing', firebase: { apiKey: '...', authDomain: '...', projectId: '...', appId: '...' } },
   ],
+  // Homework photos: the address of the school's photo worker (Cloudflare R2, see r2-worker/). '' = no photo button in the Teacher App.
+  imageUpload: { url: '' },        // e.g. { url: 'https://edunest-homework-photos.your-name.workers.dev' }
   schoolName: 'Lotus International School',   // shown on the login screens
   appName: 'Lotus EduNest',                   // official app branding
   themeColor: '#59164C',   // Teacher App colour (plum); the whole app is coloured from it (Material You)

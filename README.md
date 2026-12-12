@@ -7,6 +7,24 @@ Two web apps for the school, connected to **Lotus EduNest** through Firebase:
 | **Parent App** (`/parent/`) | Parents | Dashboard (today's gate pass, attendance, fee due, homework, notices, student card), fees with **Pay Now (UPI)**, attendance, homework, notices |
 | **Teacher App** (`/teacher/`) | Teachers | Post homework, **enter exam marks** (they go into EduNest Mark Entry), **post notices to their own classes** |
 
+### New in Lotus EduNest web apps 1.8.4: homework photos (Teacher App -> Cloudflare R2 -> Parent App)
+- **Teacher App > Homework > a subject > Add photo** (up to 4): take a photo of the board / notebook, or pick one from the gallery. The phone makes it small (about 150-300 KB) and sends it to the school's photo worker; only the link is saved in the homework.
+- **Parent App > Homework**: the photos show under the homework text (1 photo = one wide picture, 2 or more = a small grid). Tap one: it opens full screen, swipe or use the arrows for the next one, **Open original** shows it in the browser. Old homework with only links looks as before.
+- **Safe:** only a logged-in teacher of THAT class can upload (the worker checks the Firebase login token and the class), only JPEG / PNG / WebP up to 1.5 MB, every photo gets a random name. Photo links are unguessable but public, like any link; do not use it for things that must stay secret.
+- **Set up once (about 10 minutes, free tier is enough: R2 gives 10 GB free):**
+  1. Cloudflare dashboard > R2 > **Create bucket** `edunest-homework`. In the bucket's Settings add a **Public access** address (the free `r2.dev` one is fine, or your own `photos.yourschool.org`) and copy it.
+  2. Cloudflare > Workers > **Create** > paste `r2-worker/homework-photo-worker.js`. Settings > Variables and Bindings: **R2 bucket binding** name `HW_BUCKET` = your bucket; text variable `FIREBASE_PROJECTS` = your Firebase project id (as in config.js, `projectId`; several: comma separated); `PUBLIC_BASE` = the public address from step 1 (leave empty to let the worker serve the photos itself).
+  3. Put the worker's address in `config.js`: `imageUpload: { url: 'https://....workers.dev' }`. Without it the Add photo button is hidden.
+  4. Optional: bucket > Settings > **Object lifecycle rule**: delete objects with prefix `hw/` after 60 days (old homework photos are removed by themselves).
+- No Firestore rule changes: photos are only links inside the homework (`attachments`).
+
+### New in Lotus EduNest web apps 1.8.3 / EduNest 1.4.5: Teacher App attendance reaches EduNest and the class roll call
+- The Teacher App's **Attendance** tab (class, date, Present / Absent / Leave, Save) now goes **into EduNest**: EduNest reads the day's marks from Firestore (`att/<class-section>_<date>`) every minute (1 read when nothing changed),
+  saves them in its Attendance exactly like a save on the EduNest Attendance screen, and from there they go to the **class roll call cloud** (Reception app, bus tally, Google Sheet) through the roll call sync you already have.
+  Nothing to set up in the apps and no new Firestore rule. EduNest must be running (the same server that already sends the Parent App data) and Setup > Cloud Sync > Class roll call should be ON for the roll call part.
+- Only what the teacher changed is applied: a later biometric scan, Reception roll call mark or office correction is not overwritten by an old Teacher App save. A teacher's own mark can change Present.
+- Parent App: the fee receipts list says **Voucher 123** (one number: Voucher No), as in EduNest 1.4.5.
+
 ### New in Lotus EduNest web apps 1.8.2 / EduNest 1.0.63: several Firebase projects (class-wise / section-wise)
 - One free Firebase project allows 50,000 reads and 20,000 writes a day. A big school can use **more than one Firebase project**: in EduNest open **Setup > School Setup > Parent App**, add the projects and tick which classes / sections go to which one. Every class lives in ONE project; what is not ticked stays in the main project.
 - Here only **config.js** changes: paste the `firebaseMore: [ ... ]` lines that EduNest shows after saving (the main project stays in `firebase: {...}`). Nothing else.
@@ -250,3 +268,5 @@ Free (Spark) quota per day: 50,000 reads, 20,000 writes, 20,000 deletes (resets 
 - Teacher marks check: 1 read per minute while the school PC is on (about 600 a day).
 - Don't keep the Firebase console Data tab open all day (console reads count too), and don't run "Force push" repeatedly while testing.
 - Watch Firebase > Firestore > Usage. If reads regularly go past about 40,000 a day, tell the parents to pull-to-refresh less, or move to the Blaze plan (the same load costs only a few rupees a day).
+
+- 1.8.5: Teacher App Marks: grade-only subjects (EduNest 1.5.6+) are listed; the teacher picks the grade from a list, or AB.
