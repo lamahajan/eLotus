@@ -1,5 +1,14 @@
 # Lotus EduNest Parent App + Teacher App (Web / PWA)
 
+### New in Lotus EduNest web apps 1.9.0 / EduNest 1.5.9: fee-due freeze + birthday card (Parent App)
+- **Freeze when the fee due is too old.** EduNest > Setup > School Setup > **Parent App** > *Freeze the app when the fee due is more than (months)*, e.g. `3`.
+  A child whose fee due is for MORE than 3 months gets only a full-screen **Fee due reminder** (amount, months due, **Pay Now**, "I have paid - Refresh"); the rest of the app is locked.
+  Other children of the same family (no old due) open normally from the "Other children" buttons. It unlocks by itself when the school records the payment (the app re-checks on Refresh and on every sync).
+  Empty or 0 = off. Optional *Text on the frozen screen*. The months come from the Dues report (as on today), the same number the Fees tab shows.
+- **Birthday card.** On the student's birthday the Parent App opens with a birthday card (cake, balloons, confetti, "Happy Birthday <first name>", "Turning N today", the school name). Once a day per child, closes with *Thank you!*. 29 Feb children celebrate on 28 Feb in normal years. Switch off with *Birthday greeting for the student* in the same Setup tab.
+- Both settings travel in the Firebase document `meta/app` (`freezeMonths`, `freezeMsg`, `bday`): no new Firestore rule. Push once with *Force push* (or wait for the next sync) after changing them.
+- **Preview without any data:** open `/parent/?demo&dm=5&fz=3` (freeze), `/parent/?demo&bday=1` (birthday), add `&fm=Your text` for a custom message, `&nobday=1` to hide the card. Login 1024, any password.
+
 Two web apps for the school, connected to **Lotus EduNest** through Firebase:
 
 | App | Who uses it | What it shows / does |

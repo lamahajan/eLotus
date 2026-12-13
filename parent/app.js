@@ -28,6 +28,9 @@ const Repo = {
       return String(d.appName || d.school || '').trim() || CFG.schoolName || '';
     } catch { return CFG.schoolName || ''; }
   },
+  async meta(force) {                                   // 1.9: freeze / birthday settings from EduNest (Setup > Parent App)
+    try { return (await getFresh('meta/app', 30 * MIN, force)).data || {}; } catch { return {}; }
+  },
   async student(adm, force) {
     const s = await getFresh('students/' + adm, 30 * MIN, force);
     return s.data ? toStudent(adm, s.data) : null;
@@ -228,9 +231,31 @@ const TABS = [
   { id: 'hw', label: 'Homework', icon: 'menu_book' },
 ];
 
+
+// ------------------------------------------------------------------ 1.9: birthday + fee-due freeze helpers
+const dobParts = (v) => {
+  const t = String(v || '').trim();
+  let m = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(t);
+  if (m) return { y: +m[1], m: +m[2], d: +m[3] };
+  m = /^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})/.exec(t);
+  return m ? { y: +m[3], m: +m[2], d: +m[1] } : null;
+};
+const isLeap = (y) => (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
+/// age turning today when today is the student's birthday (29 Feb children celebrate on 28 Feb in a normal year), else 0
+function birthdayAge(dob) {
+  const b = dobParts(dob); if (!b) return 0;
+  const t = dobParts(istDay(0));
+  const hit = (b.m === t.m && b.d === t.d) || (b.m === 2 && b.d === 29 && !isLeap(t.y) && t.m === 2 && t.d === 28);
+  return hit ? Math.max(1, t.y - b.y) : 0;
+}
+const svgEl = (markup) => { const d = document.createElement('div'); d.innerHTML = markup.trim(); return d.firstChild; };
+const CONFETTI = ['#ff4d6d', '#ffd23f', '#3bceac', '#4cc9f0', '#b185db', '#ff9e00'];
+const balloon = (c, x, delay, dur, sz) => svgEl(`<svg class="bl" style="left:${x}%;animation-delay:${delay}s;animation-duration:${dur}s;width:${sz}px" viewBox="0 0 60 110" aria-hidden="true"><path d="M30 2C13 2 3 16 3 32c0 18 13 34 27 38 14-4 27-20 27-38C57 16 47 2 30 2z" fill="${c}"/><path d="M18 14c-6 5-9 13-8 21" stroke="#fff" stroke-opacity=".55" stroke-width="4" fill="none" stroke-linecap="round"/><path d="M26 70h8l-4 8z" fill="${c}"/><path d="M30 78c-6 10 6 16 0 30" stroke="#fff" stroke-opacity=".7" stroke-width="1.6" fill="none"/></svg>`);
+const CAKE = `<svg class="cake" viewBox="0 0 200 170" aria-hidden="true"><ellipse cx="100" cy="158" rx="84" ry="9" fill="#000" opacity=".14"/><rect x="26" y="98" width="148" height="54" rx="12" fill="#ff8fab"/><path d="M26 112c12 12 24 12 37 0s25-12 37 0 25 12 37 0 25-12 37 0v-8H26z" fill="#fff"/><rect x="44" y="62" width="112" height="42" rx="11" fill="#ffc2d1"/><path d="M44 76c11 11 22 11 33 0s22-11 33 0 22 11 33 0 11-3 13-3v-7H44z" fill="#fff"/><g fill="#ffd23f"><circle cx="62" cy="130" r="4"/><circle cx="92" cy="138" r="4"/><circle cx="124" cy="130" r="4"/><circle cx="150" cy="138" r="4"/></g><g><rect x="70" y="36" width="8" height="28" rx="3" fill="#4cc9f0"/><rect x="96" y="32" width="8" height="32" rx="3" fill="#b185db"/><rect x="122" y="36" width="8" height="28" rx="3" fill="#3bceac"/></g><g class="fl"><path d="M74 14c-6 7-5 13 0 15 5-2 6-8 0-15z" fill="#ffb703"/><path d="M100 10c-6 7-5 13 0 15 5-2 6-8 0-15z" fill="#ffb703"/><path d="M126 14c-6 7-5 13 0 15 5-2 6-8 0-15z" fill="#ffb703"/></g></svg>`;
+
 function showHome() {
   Prefs.remove('tab');
-  const st = { kids: new Map(), order: [], sel: null, tab: 'home', hw: new Map(), notices: null, err: null, loading: true, attView: 'session' };
+  const st = { kids: new Map(), order: [], sel: null, tab: 'home', hw: new Map(), notices: null, err: null, loading: true, attView: 'session', meta: {} };
   const main = h('main', { class: 'content' });
   const bar = topBar({ title: '', actions: [] });
   bar.querySelector('.topbar-actions').style.gap = '8px';
@@ -248,6 +273,7 @@ function showHome() {
     st.err = null;
     try {
       const c = await claims(force);
+      st.meta = await Repo.meta(force);
       const order = [];
       for (const adm of c.children) {
         const s = await Repo.student(adm, force);
@@ -282,6 +308,62 @@ function showHome() {
     try { st.hw.set(secId, { days: await Repo.recent(secId, force) }); } catch (e) { st.hw.set(secId, { err: e }); }
   }
   const noticesFor = (s) => (st.notices || []).filter((n) => !n.secs.length || n.secs.includes(s.secId));
+
+
+  // ---------- 1.9: overlays on top of the whole app: fee-due freeze (only the reminder is usable) and the birthday card
+  let ovEl = null, ovKey = '';
+  const frozenAt = (s) => { const n = Number(st.meta.freezeMonths) || 0; return n > 0 && s && s.feeDue > 0 && s.feeMonths > n ? n : 0; };
+  function dropOverlay() { if (ovEl) { ovEl.remove(); ovEl = null; } ovKey = ''; }
+  function syncOverlay() {
+    const s = kid();
+    let want = '', key = '';
+    if (s && !st.loading) {
+      if (frozenAt(s)) { want = 'freeze'; key = `f|${s.adm}|${s.feeDue}|${s.feeMonths}|${st.meta.freezeMonths}|${st.meta.freezeMsg || ''}|${st.order.length}`; }
+      else if (st.meta.bday !== false && birthdayAge(s.dob) && Prefs.get('bday:' + s.adm) !== istDay(0)) { want = 'bday'; key = 'b|' + s.adm; }
+    }
+    if (key === ovKey) return;
+    dropOverlay();
+    if (!want) return;
+    ovKey = key;
+    ovEl = want === 'freeze' ? freezeOverlay(s, frozenAt(s)) : bdayOverlay(s);
+    page.append(ovEl);
+  }
+  function freezeOverlay(s, n) {
+    const link = upiLink(s.upi, s.feeDue);
+    const others = st.order.filter((a) => a !== s.adm).map((a) => st.kids.get(a)).filter(Boolean);
+    const msg = String(st.meta.freezeMsg || '').trim() || `The fee due is for more than ${n} ${n === 1 ? 'month' : 'months'}. Please clear it to continue using the app.`;
+    const chk = h('button', { class: 'fz-link', type: 'button' }, icon('refresh'), 'I have paid · Refresh');
+    chk.onclick = async () => { chk.disabled = true; chk.lastChild.textContent = 'Checking ...'; try { await refresh(); } finally { chk.disabled = false; chk.lastChild.textContent = 'I have paid · Refresh'; } };
+    return h('div', { class: 'ov ov-freeze', role: 'alertdialog', 'aria-modal': 'true', 'aria-label': 'Fee due reminder' },
+      h('div', { class: 'ov-box' },
+        h('div', { class: 'fz-school' }, schoolBadge(), h('b', null, CFG.schoolName || CFG.appName || 'School')),
+        h('div', { class: 'fz-ic' }, icon('error')),
+        h('h2', null, 'Fee due reminder'),
+        h('div', { class: 'fz-kid' }, avatarLetter(s.name, 'sm'), h('div', null, h('b', null, s.name), h('span', null, `Class ${s.cls}${s.sec ? '-' + s.sec : ''}${s.roll ? '  ·  Roll ' + s.roll : ''}`))),
+        h('div', { class: 'fz-amt' }, h('small', null, 'Amount due'), h('b', null, rupees(s.feeDue)),
+          h('span', null, `${s.feeMonths} months due${s.feePeriod ? '  ·  ' + s.feePeriod : ''}`), s.feeAsOn ? h('em', null, 'As of ' + shortDate(s.feeAsOn)) : null),
+        h('p', { class: 'fz-msg' }, msg),
+        link ? h('a', { class: 'pay-btn', href: link }, icon('wallet'), `Pay ${rupees(s.feeDue)} now`) : h('div', { class: 'pay-note' }, 'Online payment is not available for this student yet. Please pay at the school office.'),
+        chk,
+        others.length ? h('div', { class: 'fz-kids' }, h('small', null, 'Other children'),
+          h('div', null, others.map((k) => h('button', { type: 'button', onclick: () => { st.sel = k.adm; Prefs.set('child', k.adm); render(true); } }, avatarLetter(k.name, 'sm'), firstName(k.name) || k.name)))) : null,
+        h('div', { class: 'fz-foot' }, 'The app opens again as soon as the school records your payment.')));
+  }
+  function bdayOverlay(s) {
+    const age = birthdayAge(s.dob), first = firstName(s.name) || s.name;
+    const confetti = h('div', { class: 'cf', 'aria-hidden': 'true' }, Array.from({ length: 44 }, (_, i) => h('i', { style: { left: ((i * 37) % 100) + '%', background: CONFETTI[i % CONFETTI.length], animationDelay: ((i % 11) * 0.37) + 's', animationDuration: (3.6 + (i % 5) * 0.7) + 's', width: (6 + (i % 3) * 3) + 'px' } })));
+    const balloons = h('div', { class: 'bls', 'aria-hidden': 'true' }, [balloon('#ff4d6d', 6, 0, 11, 58), balloon('#ffd23f', 22, 2.2, 13, 46), balloon('#4cc9f0', 40, 1, 12, 54), balloon('#b185db', 62, 3.1, 14, 50), balloon('#3bceac', 78, 0.6, 11.5, 60), balloon('#ff9e00', 90, 2.8, 12.5, 44)]);
+    const close = () => { Prefs.set('bday:' + s.adm, istDay(0)); syncOverlay(); };
+    return h('div', { class: 'ov ov-bday', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Happy birthday' }, confetti, balloons,
+      h('div', { class: 'bd-card' },
+        svgEl(CAKE),
+        h('div', { class: 'bd-h' }, 'Happy Birthday!'),
+        h('div', { class: 'bd-name' }, first),
+        age >= 2 && age <= 25 ? h('div', { class: 'bd-age' }, icon('cake'), `Turning ${age} today`) : null,
+        h('p', { class: 'bd-msg' }, 'Wishing you a day full of joy, laughter and lots of cake. May this year bring you new friends, big smiles and great success.'),
+        h('div', { class: 'bd-from' }, `With love from all your teachers and friends at`, h('b', null, CFG.schoolName || 'your school')),
+        h('button', { class: 'bd-btn', type: 'button', onclick: close }, 'Thank you!')));
+  }
 
   function renderBar() {
     const s = kid();
@@ -393,6 +475,7 @@ function showHome() {
     else if (st.tab === 'att') body = attTab(s);
     else body = hwTab(s);
     main.append(h('div', { class: 'fade-in' }, demoBanner(), body));
+    syncOverlay();
   }
 
   // ---------- home (dashboard)

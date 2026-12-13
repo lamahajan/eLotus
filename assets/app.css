@@ -2410,3 +2410,48 @@ h1, h2, h3, .wval, .nt, .gp-t, .topbar-title { font-variation-settings: 'ROND' 1
 .ph-th .ph-x.icon-btn { position: absolute; top: 4px; right: 4px; width: 26px; height: 26px; min-width: 26px; min-height: 26px; border-radius: 13px; padding: 0; background: rgb(0 0 0 / 0.6); color: #fff; }
 .ph-th .ph-x .ic { width: 16px; height: 16px; }
 .ic.flip { transform: scaleX(-1); }
+
+/* ---- 1.9.0 overlays: fee-due freeze + birthday card (Parent App) ---- */
+.ov { position: fixed; inset: 0; z-index: 9000; display: flex; padding: calc(var(--sat, 0px) + 18px) 16px calc(var(--sab, 0px) + 18px); overflow: auto; -webkit-overflow-scrolling: touch; }
+.ov-box { width: min(440px, 100%); margin: auto; display: flex; flex-direction: column; align-items: center; gap: 14px; text-align: center; }
+.ov-freeze { background: radial-gradient(120% 70% at 50% 0%, var(--warn-container, #fde8c8) 0%, var(--surface) 55%); color: var(--on-surface); animation: ovIn .35s var(--ease, ease) both; }
+.fz-school { display: flex; align-items: center; gap: 10px; font-size: 15px; } .fz-school .school-badge { width: 38px; height: 38px; border-radius: 12px; display: grid; place-items: center; font-weight: 800; background: var(--primary-container, #d3e3fd); color: var(--primary, #0b57d0); overflow: hidden; } .fz-school .school-badge img { width: 100%; height: 100%; object-fit: contain; }
+.fz-ic { width: 68px; height: 68px; border-radius: 22px; display: grid; place-items: center; background: var(--warn-container, #fde8c8); color: var(--warn, #b45f06); box-shadow: 0 8px 22px rgba(180, 95, 6, .22); }
+.fz-ic svg { width: 38px; height: 38px; }
+.ov-freeze h2 { margin: 0; font-size: 24px; font-weight: 800; letter-spacing: -.01em; }
+.fz-kid { display: flex; align-items: center; gap: 10px; text-align: left; padding: 8px 14px 8px 8px; border-radius: 999px; background: var(--surface-container, #eef1f6); }
+.fz-kid b { display: block; font-size: 14px; } .fz-kid span { font-size: 12px; color: var(--on-surface-variant); }
+.fz-amt { width: 100%; padding: 18px 16px; border-radius: 24px; background: var(--card, #fff); box-shadow: 0 1px 0 var(--hair, #0001), 0 10px 30px rgba(0, 0, 0, .08); display: flex; flex-direction: column; gap: 2px; }
+.fz-amt small { font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--on-surface-variant); }
+.fz-amt b { font-size: 40px; line-height: 1.15; font-weight: 800; color: var(--warn, #b45f06); }
+.fz-amt span { font-size: 14px; font-weight: 600; } .fz-amt em { font-size: 12px; font-style: normal; color: var(--on-surface-variant); margin-top: 2px; }
+.fz-msg { margin: 0; font-size: 14px; line-height: 1.5; color: var(--on-surface-variant); max-width: 36ch; }
+.ov-freeze .pay-btn { margin-top: 2px; background: var(--primary, #0b57d0); color: #fff; box-shadow: 0 10px 24px rgba(11, 87, 208, .32); }
+.fz-link { display: inline-flex; align-items: center; gap: 8px; border: 0; background: transparent; color: var(--primary); font: inherit; font-weight: 700; font-size: 14px; padding: 10px 14px; border-radius: 999px; cursor: pointer; }
+.fz-link svg { width: 20px; height: 20px; } .fz-link:disabled { opacity: .6; }
+.fz-kids { width: 100%; display: flex; flex-direction: column; gap: 8px; align-items: center; } .fz-kids small { color: var(--on-surface-variant); font-size: 12px; }
+.fz-kids > div { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+.fz-kids button { display: inline-flex; align-items: center; gap: 8px; border: 1px solid var(--outline-variant, #c4c7c5); background: var(--surface-container-lowest, #fff); color: var(--on-surface); border-radius: 999px; padding: 6px 14px 6px 6px; font: inherit; font-weight: 600; font-size: 13px; cursor: pointer; }
+.fz-foot { font-size: 11.5px; color: var(--on-surface-variant); opacity: .85; }
+.ov-bday { background: linear-gradient(165deg, #ff9a9e 0%, #fecfef 24%, #a18cd1 60%, #5b6ee1 100%); color: #2b1d4a; overflow: hidden; animation: ovIn .5s ease both; }
+.ov-bday .cf { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.ov-bday .cf i { position: absolute; top: -16px; height: 14px; border-radius: 2px; opacity: .92; animation: cfall linear infinite; }
+.ov-bday .bls { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.ov-bday .bl { position: absolute; bottom: -140px; height: auto; animation: bfloat ease-in infinite; filter: drop-shadow(0 6px 8px rgba(0, 0, 0, .15)); }
+.bd-card { position: relative; width: min(420px, 100%); margin: auto; padding: 22px 22px 24px; border-radius: 32px; text-align: center; background: rgba(255, 255, 255, .86); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); box-shadow: 0 24px 60px rgba(60, 30, 120, .35); display: flex; flex-direction: column; align-items: center; gap: 8px; animation: popIn .6s cubic-bezier(.2, 1.3, .4, 1) .1s both; }
+.bd-card .cake { width: 150px; height: auto; margin-top: -6px; animation: bob 2.6s ease-in-out infinite; }
+.bd-card .cake .fl { transform-origin: 50% 100%; animation: flick .5s ease-in-out infinite alternate; }
+.bd-h { font-size: clamp(30px, 8.5vw, 40px); font-weight: 900; letter-spacing: -.02em; line-height: 1.05; background: linear-gradient(90deg, #ff4d6d, #ff9e00 40%, #7b5cff); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.bd-name { font-size: 30px; font-weight: 800; color: #2b1d4a; }
+.bd-age { display: inline-flex; align-items: center; gap: 6px; padding: 5px 14px 5px 10px; border-radius: 999px; background: #fff0f3; color: #c9184a; font-weight: 800; font-size: 14px; } .bd-age svg { width: 20px; height: 20px; }
+.bd-msg { margin: 6px 0 2px; font-size: 14.5px; line-height: 1.55; color: #4a3b6b; max-width: 32ch; }
+.bd-from { font-size: 12.5px; color: #6b5b8c; display: flex; flex-direction: column; gap: 1px; } .bd-from b { font-size: 14.5px; color: #3b2a66; }
+.bd-btn { margin-top: 10px; border: 0; cursor: pointer; font: inherit; font-weight: 800; font-size: 16px; color: #fff; padding: 13px 40px; border-radius: 999px; background: linear-gradient(90deg, #ff4d6d, #7b5cff); box-shadow: 0 10px 24px rgba(123, 92, 255, .4); }
+.bd-btn:active { transform: scale(.97); }
+@keyframes ovIn { from { opacity: 0 } to { opacity: 1 } }
+@keyframes popIn { from { opacity: 0; transform: translateY(26px) scale(.9) } to { opacity: 1; transform: none } }
+@keyframes cfall { to { transform: translateY(112vh) rotate(720deg) } }
+@keyframes bfloat { to { transform: translateY(-125vh) translateX(18px) } }
+@keyframes bob { 50% { transform: translateY(-5px) } }
+@keyframes flick { from { transform: scale(1, 1) rotate(-3deg) } to { transform: scale(.92, 1.1) rotate(3deg) } }
+@media (prefers-reduced-motion: reduce) { .ov-bday .cf i, .ov-bday .bl, .bd-card .cake, .bd-card .cake .fl { animation: none !important; } .ov-bday .bl { bottom: 12% } }

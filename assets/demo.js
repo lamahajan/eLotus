@@ -7,6 +7,8 @@ const load = (k, d) => { try { return JSON.parse(localStorage.getItem(K + k)) ??
 const save = (k, v) => { try { localStorage.setItem(K + k, JSON.stringify(v)); } catch { /* ignore */ } };
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// Preview switches (demo only): ?demo&dm=5 (child 1 owes 5 months) &fz=3 (freeze when more than 3 months) &bday=1 (child 1's birthday is today) &nobday=1
+const Q = new URLSearchParams(location.search);
 function seed() {
   const att = (pattern) => {
     const d = {};
@@ -23,13 +25,13 @@ function seed() {
   const a1 = att('PPPPPAPPPPPPLPPPPPPPP'), a2 = att('PPPPPPPPPPPPPPPAPPPP');
   const mon = istDay(0).slice(0, 7);
   const docs = {
-    'meta/app': { appName: 'Lotus International School', school: 'Lotus International School' },
+    'meta/app': { appName: 'Lotus International School', school: 'Lotus International School', freezeMonths: +Q.get('fz') || 0, freezeMsg: Q.get('fm') || '', bday: !Q.has('nobday') },
     'loginIndex/1024': { f: 'fdemo' }, 'loginIndex/1025': { f: 'fdemo' },
     'tLogin/ravi.kumar': { t: 'tdemo' },
     'students/1024': {
-      name: 'Aarav Sharma', cls: '5TH', sec: 'A', secId: '5TH-A', roll: '12', dob: '2015-08-14', father: 'Rakesh Sharma', mother: 'Neha Sharma',
+      name: 'Aarav Sharma', cls: '5TH', sec: 'A', secId: '5TH-A', roll: '12', dob: Q.has('bday') ? (+istDay(0).slice(0, 4) - 11) + istDay(0).slice(4) : '2015-08-14', father: 'Rakesh Sharma', mother: 'Neha Sharma',
       gender: 'M', addr: 'H.No. 221, Model Town, Ludhiana', session: '2026-27',
-      fee: { due: 8400, months: 2, period: 'Oct - Nov 2026', paid: 33600, asOn: istDay(0), rc: [
+      fee: { due: 4200 * (+Q.get('dm') || 2), months: +Q.get('dm') || 2, period: +Q.get('dm') > 2 ? 'Jul - ' + ['Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec', 'Jan', 'Feb', 'Mar'][Math.min(8, +Q.get('dm') - 1)] + ' 2026' : 'Oct - Nov 2026', paid: 33600, asOn: istDay(0), rc: [
         { no: '2026/0918', date: istDay(52), amt: 8400, mode: 'UPI' }, { no: '2026/0611', date: istDay(110), amt: 12600, mode: 'Cash' },
         { no: '2026/0204', date: istDay(170), amt: 12600, mode: 'Cheque' }] },
       att: { s: { P: 118, A: 6, L: 3 }, m: { P: a1.P > 15 ? 15 : a1.P, A: 1, L: 1 }, mon, d: { ...a1.d, [istDay(0)]: 'P' } }, upd: Date.now() - 3 * 3600e3,
