@@ -6,17 +6,13 @@
 // (Setup > School Setup > Cloud Sync > Parent App).
 // While apiKey is empty the apps open in DEMO mode with sample data.
 window.EDUNEST = {
-  firebase: {
-    apiKey: "AIzaSyDIcvczaSADZZNIOdxWLfVgl7zVLXB2km0",
-    authDomain: "edunest-60b0e.firebaseapp.com",
-    projectId: "edunest-60b0e",
-    appId: "1:634531246952:web:6fe8c390e02204e88e5cdd"
+    firebase: {
+    apiKey: 'AIzaSyDIcvczaSADZZNIOdxWLfVgl7zVLXB2km0',
+    authDomain: 'edunest-60b0e.firebaseapp.com',
+    projectId: 'edunest-60b0e',
+    appId: '1:634531246952:web:6fe8c390e02204e88e5cdd'
   },
-  // MORE Firebase projects (only when EduNest > Setup > School Setup > Parent App sends some classes to other Firebase projects).
-  // EduNest shows the exact lines to paste here ("Lines for config.js"). Leave it as it is when you use only one Firebase project.
-  firebaseMore: [
-    // { name: 'Primary wing', firebase: { apiKey: '...', authDomain: '...', projectId: '...', appId: '...' } },
-  ],
+  firebaseMore: [],
   // Homework photos: the address of the school's photo worker (Cloudflare R2, see r2-worker/). '' = no photo button in the Teacher App.
   imageUpload: { url: '' },        // e.g. { url: 'https://edunest-homework-photos.your-name.workers.dev' }
   schoolName: 'Lotus International School',   // shown on the login screens
