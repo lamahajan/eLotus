@@ -1,5 +1,5 @@
 // Lotus EduNest web apps: offline support. Change VERSION on every release so browsers/PWAs pick up the new files.
-const VERSION = 'edunest-web-1.9.0';
+const VERSION = 'edunest-web-1.10.0';
 const SHELL = [
   './', 'index.html', 'config.js',
   'assets/app.css', 'assets/premium.css', 'assets/core.js', 'assets/lib.js', 'assets/icons.js', 'assets/demo.js', 'assets/fonts/gsf.woff2',

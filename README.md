@@ -279,3 +279,15 @@ Free (Spark) quota per day: 50,000 reads, 20,000 writes, 20,000 deletes (resets 
 - Watch Firebase > Firestore > Usage. If reads regularly go past about 40,000 a day, tell the parents to pull-to-refresh less, or move to the Blaze plan (the same load costs only a few rupees a day).
 
 - 1.8.5: Teacher App Marks: grade-only subjects (EduNest 1.5.6+) are listed; the teacher picks the grade from a list, or AB.
+
+
+## Exam marks in the Realtime Database (web apps 1.10.0, EduNest 1.0.0)
+
+The Teacher App marks (mark entry, bulk entry) can live in the Realtime Database of the same Firebase project instead of Firestore: the free Firestore plan counts every
+read (50,000 a day), the Realtime Database has no read counter. Teachers sign in as always; the app uses their login token and `database.rules.json` decides who may read / write.
+No worker, no secret in a page.
+
+1. Firebase console > Realtime Database > Create database (locked mode). Rules tab: paste `database.rules.json`, Publish.
+2. Copy the database address (https://...firebasedatabase.app) into `config.js` (`databaseURL`, remove the two slashes) and into EduNest: Setup > School Setup > Parent App > the project's web config (add `databaseURL`).
+3. Before switching, press Fetch on EduNest's Academic Marks card once, so every mark entered in the old (Firestore) sheets is in EduNest. On the first sync after the switch EduNest copies all marks into the new database.
+4. Upload the new web files. A project without `databaseURL` keeps using Firestore.

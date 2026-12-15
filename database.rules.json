@@ -1,0 +1,72 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "tm": {
+      "mkcfg": {
+        "$sec": {
+          ".read": "auth != null && auth.token.r === 't' && root.child('tm/teachers/' + auth.uid + '/s/' + $sec).val() === true"
+        }
+      },
+      "idx": {
+        ".indexOn": ".value",
+        "$flat": {
+          ".write": "auth != null && auth.token.r === 't'",
+          ".validate": "newData.isNumber() && newData.val() === now"
+        }
+      },
+      "marks": {
+        "$sec": {
+          "$ass": {
+            "$subj": {
+              ".read": "auth != null && auth.token.r === 't' && root.child('tm/teachers/' + auth.uid + '/s/' + $sec).val() === true",
+              "secId": {
+                ".write": "auth != null && auth.token.r === 't' && root.child('tm/teachers/' + auth.uid + '/w/' + $sec + '/' + $subj).val() === true",
+                ".validate": "newData.isString() && newData.val() === $sec"
+              },
+              "session": {
+                ".write": "auth != null && auth.token.r === 't' && root.child('tm/teachers/' + auth.uid + '/w/' + $sec + '/' + $subj).val() === true",
+                ".validate": "newData.isString() && newData.val().length <= 40"
+              },
+              "term": {
+                ".write": "auth != null && auth.token.r === 't' && root.child('tm/teachers/' + auth.uid + '/w/' + $sec + '/' + $subj).val() === true",
+                ".validate": "newData.isString() && newData.val().length <= 40"
+              },
+              "code": {
+                ".write": "auth != null && auth.token.r === 't' && root.child('tm/teachers/' + auth.uid + '/w/' + $sec + '/' + $subj).val() === true",
+                ".validate": "newData.isString() && newData.val().length <= 40 && $ass === newData.parent().child('session').val() + '~' + newData.parent().child('term').val() + '~' + newData.val()"
+              },
+              "subj": {
+                ".write": "auth != null && auth.token.r === 't' && root.child('tm/teachers/' + auth.uid + '/w/' + $sec + '/' + $subj).val() === true",
+                ".validate": "newData.isString() && newData.val() === $subj"
+              },
+              "by": {
+                ".write": "auth != null && auth.token.r === 't' && root.child('tm/teachers/' + auth.uid + '/w/' + $sec + '/' + $subj).val() === true",
+                ".validate": "newData.isString() && newData.val().length <= 80"
+              },
+              "src": {
+                ".write": "auth != null && auth.token.r === 't' && root.child('tm/teachers/' + auth.uid + '/w/' + $sec + '/' + $subj).val() === true",
+                ".validate": "newData.val() === 't'"
+              },
+              "upd": {
+                ".write": "auth != null && auth.token.r === 't' && root.child('tm/teachers/' + auth.uid + '/w/' + $sec + '/' + $subj).val() === true",
+                ".validate": "newData.val() === now"
+              },
+              "m": {
+                "$adm": {
+                  ".write": "auth != null && auth.token.r === 't' && root.child('tm/teachers/' + auth.uid + '/w/' + $sec + '/' + $subj).val() === true && (!data.exists() || root.child('tm/marks/' + $sec + '/' + $ass + '/' + $subj + '/ul/' + $adm).val() === true)",
+                  ".validate": "(newData.isNumber() && newData.val() >= 0 && newData.val() <= 1000) || (newData.isString() && newData.val().length <= 6)"
+                }
+              },
+              "ul": {
+                "$adm": {
+                  ".write": "auth != null && auth.token.r === 't' && root.child('tm/teachers/' + auth.uid + '/w/' + $sec + '/' + $subj).val() === true && !newData.exists() && data.exists()"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

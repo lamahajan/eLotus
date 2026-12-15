@@ -10,7 +10,10 @@ window.EDUNEST = {
     apiKey: 'AIzaSyDIcvczaSADZZNIOdxWLfVgl7zVLXB2km0',
     authDomain: 'edunest-60b0e.firebaseapp.com',
     projectId: 'edunest-60b0e',
-    appId: '1:634531246952:web:6fe8c390e02204e88e5cdd'
+    appId: '1:634531246952:web:6fe8c390e02204e88e5cdd',
+    // Exam marks in the Realtime Database instead of Firestore (no read limit): create it in Firebase console > Realtime Database, publish database.rules.json,
+    // then remove the two slashes below and paste its address. Same address in EduNest (Setup > School Setup > Parent App > this project's web config: add databaseURL).
+    // databaseURL: 'https://edunest-60b0e-default-rtdb.asia-southeast1.firebasedatabase.app',
   },
   firebaseMore: [],
   // Homework photos: the address of the school's photo worker (Cloudflare R2, see r2-worker/). '' = no photo button in the Teacher App.

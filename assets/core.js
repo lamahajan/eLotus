@@ -190,6 +190,23 @@ export function dateTimeText(ms) {
 export class AppError extends Error { constructor(code, msg) { super(msg || code); this.code = code; } }
 const snap = (s) => ({ exists: s.exists(), data: s.exists() ? s.data() : null, fromCache: s.metadata.fromCache });
 
+// ---- exam marks in the Realtime Database (web apps 1.10.0) -------------------------------------------------------------------------
+// config.js: databaseURL in the project's firebase block = the marks setup (mkcfg) and the mark sheets of this project are read / written in the Realtime Database
+// (REST + the teacher's own login token; database.rules.json decides who may do what), not in Firestore: no Firestore read counter, no worker, no secret in the page.
+// No databaseURL = Firestore as before. Layout: see EduNest backend/sync/rtdb.py.
+const rtKeyEnc = (k) => String(k).replace(/[\x00-\x1f\x7f.$#[\]/%]/g, (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0'));
+const rtKeyDec = (k) => String(k).replace(/%([0-9A-F]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16)));
+const rtMap = (o, f) => Object.fromEntries(Object.entries(o && typeof o === 'object' ? o : {}).map(([k, v]) => [f(k), v]));
+const rtSheetRe = /^marks\/([^~/]+)~([^~/]+)~([^~/]+)~([^~/]+)~([^~/]+)$/;
+/// 'mkcfg/5TH-A' / 'marks/5TH-A~2026-27~t1~ut1~math' -> the node in the database, or null for any other document
+export function rtNode(path) {
+  let m = /^mkcfg\/([A-Z0-9-]+)$/.exec(path);
+  if (m) return `tm/mkcfg/${m[1]}`;
+  m = rtSheetRe.exec(path);
+  return m ? `tm/marks/${m[1]}/${m[2]}~${m[3]}~${m[4]}/${m[5]}` : null;
+}
+export { rtKeyEnc, rtKeyDec };
+
 function firebaseApi(cfg = CFG.firebase, name) {
   const app = name ? F.initializeApp(cfg, name) : F.initializeApp(cfg);
   const auth = F.initializeAuth(app, { persistence: [F.indexedDBLocalPersistence, F.browserLocalPersistence] });
@@ -201,6 +218,48 @@ function firebaseApi(cfg = CFG.firebase, name) {
   }
   const wrap = async (p) => {
     try { return await p; } catch (e) { throw new AppError(String(e.code || 'unknown').replace(/^(auth|firestore)\//, ''), e.message); }
+  };
+  const rt = String(cfg.databaseURL || '').trim().replace(/\/+$/, '');
+  const isRt = (path) => !!rt && !!rtNode(path);
+  const rtFetch = async (method, node, body) => {
+    let tok = '';
+    try { tok = auth.currentUser ? await F.getIdToken(auth.currentUser) : ''; } catch { /* offline */ }
+    if (!tok) throw new AppError('permission-denied', 'Not signed in');
+    let r;
+    try {
+      r = await fetch(`${rt}/${node}.json?auth=${encodeURIComponent(tok)}${method === 'GET' ? '' : '&print=silent'}`,
+        { method, headers: body === undefined ? undefined : { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
+    } catch { throw new AppError('unavailable', 'network'); }
+    if (r.status === 401 || r.status === 403) throw new AppError('permission-denied', 'The database refused this (rules)');
+    if (!r.ok) throw new AppError('unavailable', 'HTTP ' + r.status);
+    return method === 'GET' ? r.json() : null;
+  };
+  const rtCacheKey = (path) => 'rtc:' + (cfg.projectId || '') + ':' + path;
+  const rtGetServer = async (path) => {
+    const v = await rtFetch('GET', rtNode(path));
+    let data = null;
+    if (v && typeof v === 'object') {
+      if (path.startsWith('mkcfg/')) { try { data = JSON.parse(v.j); } catch { data = null; } }
+      else data = { ...v, m: rtMap(v.m, rtKeyDec), ul: rtMap(v.ul, rtKeyDec) };
+    }
+    try { localStorage.setItem(rtCacheKey(path), JSON.stringify(data)); } catch { /* storage full / private mode */ }
+    return { exists: !!data, data, fromCache: false };
+  };
+  const rtGetCache = async (path) => {
+    let raw = null;
+    try { raw = localStorage.getItem(rtCacheKey(path)); } catch { /* ignore */ }
+    if (raw === null) throw new AppError('unavailable', 'not saved on this phone');
+    const data = JSON.parse(raw);
+    return { exists: !!data, data, fromCache: true };
+  };
+  const rtSaveCells = async (path, head, cells, by, ulClear) => {
+    const node = rtNode(path), flat = path.slice('marks/'.length);
+    await rtFetch('PATCH', node, { ...head, by: String(by || ''), src: 't', upd: { '.sv': 'timestamp' } });
+    const m = Object.fromEntries(Object.entries(cells).map(([k, v]) => [rtKeyEnc(k), v === null ? null : v]));
+    if (Object.keys(m).length) await rtFetch('PATCH', node + '/m', m);
+    if (ulClear && ulClear.length) await rtFetch('PATCH', node + '/ul', Object.fromEntries(ulClear.map((k) => [rtKeyEnc(k), null])));
+    await rtFetch('PATCH', 'tm/idx', { [flat]: { '.sv': 'timestamp' } });          // EduNest finds changes by this one list
+    try { localStorage.removeItem(rtCacheKey(path)); } catch { /* ignore */ }
   };
   return {
     onAuth: (cb) => F.onAuthStateChanged(auth, cb),
@@ -214,13 +273,13 @@ function firebaseApi(cfg = CFG.firebase, name) {
       if (current) await wrap(F.reauthenticateWithCredential(u, F.EmailAuthProvider.credential(u.email, current)));
       await wrap(F.updatePassword(u, pw));
     },
-    getCache: (path) => wrap(F.getDocFromCache(F.doc(db, path)).then(snap)),
-    getServer: (path) => wrap(F.getDocFromServer(F.doc(db, path)).then(snap)),
+    getCache: (path) => (isRt(path) ? rtGetCache(path) : wrap(F.getDocFromCache(F.doc(db, path)).then(snap))),
+    getServer: (path) => (isRt(path) ? rtGetServer(path) : wrap(F.getDocFromServer(F.doc(db, path)).then(snap))),
     setMerge: (path, data) => wrap(F.setDoc(F.doc(db, path), data, { merge: true })),
     removeField: (path, field, extra) => wrap(F.updateDoc(F.doc(db, path), { [field]: F.deleteField(), ...extra })),
     /// exam marks: only the changed cells of one sheet (null = clear that mark); upd is the server's clock (EduNest picks changes up by it)
     /// ulClear: students whose school unlock was used by this save: their `ul` flag is removed, which locks the cell again
-    saveCells: (path, head, cells, by, ulClear) => wrap(F.setDoc(F.doc(db, path), {
+    saveCells: (path, head, cells, by, ulClear) => isRt(path) ? rtSaveCells(path, head, cells, by, ulClear) : wrap(F.setDoc(F.doc(db, path), {
       ...head, by: String(by || ''), src: 't', upd: F.serverTimestamp(),
       m: Object.fromEntries(Object.entries(cells).map(([k, v]) => [k, v === null ? F.deleteField() : v])),
       ...(ulClear && ulClear.length ? { ul: Object.fromEntries(ulClear.map((k) => [k, F.deleteField()])) } : {}),

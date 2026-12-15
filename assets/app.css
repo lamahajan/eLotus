@@ -2455,3 +2455,14 @@ h1, h2, h3, .wval, .nt, .gp-t, .topbar-title { font-variation-settings: 'ROND' 1
 @keyframes bob { 50% { transform: translateY(-5px) } }
 @keyframes flick { from { transform: scale(1, 1) rotate(-3deg) } to { transform: scale(.92, 1.1) rotate(3deg) } }
 @media (prefers-reduced-motion: reduce) { .ov-bday .cf i, .ov-bday .bl, .bd-card .cake, .bd-card .cake .fl { animation: none !important; } .ov-bday .bl { bottom: 12% } }
+
+/* ---- Teacher App: bulk mark entry (1.0.0) ---- */
+.mk-bulk { padding: 0 clamp(12px, 3.5vw, 16px) 10px; }
+.mk-bulk-ta { width: 100%; box-sizing: border-box; border: 1px solid var(--outline); border-radius: 14px; background: var(--surface); color: var(--on-surface); padding: 12px 14px; font: inherit; font-size: 16px; line-height: 1.5; resize: vertical; min-height: 120px; }
+.mk-bulk-ta:focus { outline: 2px solid var(--primary); border-color: transparent; }
+.mk-bulk-sum { margin: 8px 0; font-size: 13px; color: var(--on-surface-variant); }
+.mk-bulk-pv { max-height: 32vh; overflow-y: auto; margin-bottom: 8px; }
+.mk-bulk-row { display: grid; grid-template-columns: 34px 1fr auto; gap: 8px; align-items: center; padding: 6px 10px; border-radius: 10px; background: var(--surface-container); margin-bottom: 3px; font-size: 14px; }
+.mk-bulk-row.bad { background: var(--error-container); color: var(--on-error-container, inherit); }
+.mk-bulk-roll { font-weight: 600; color: var(--on-surface-variant); text-align: center; }
+.mk-bulk-name { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

@@ -1019,6 +1019,88 @@ function mkParse(text, max) {
 }
 const mkShow = (v) => (v === undefined || v === null ? '' : String(v));
 
+/// Bulk entry (1.0.0): turn pasted / typed text into one value per student. Either "roll marks" per line (5 18), or plain values in roll order
+/// (one per line or separated by space / comma; AB = absent, - = skip). Returns { mode, items:[{r, text, v, bad}], extra, locked } without touching the sheet.
+function bulkParse(text, rows) {
+  const open = rows.filter((r) => !r.locked);
+  const lines = String(text || '').split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
+  const pairs = lines.map((l) => l.split(/[\s,;:=\t]+/).filter(Boolean));
+  const byRoll = new Map();
+  for (const r of open) if (r.roll !== undefined && r.roll !== '' && !byRoll.has(String(r.roll))) byRoll.set(String(r.roll), r);
+  const rollMode = pairs.length > 0 && pairs.every((p) => p.length === 2) && pairs.filter((p) => byRoll.has(p[0])).length * 2 >= pairs.length;
+  const one = (r, tok) => {
+    if (/^[-._]$/.test(tok)) return { skip: true };
+    if (r.g) {
+      const up = tok.toUpperCase();
+      const hit = r.g.find((x) => String(x).toUpperCase() === up);
+      return hit !== undefined ? { v: String(hit) } : up === 'AB' ? { v: 'AB' } : { bad: true };
+    }
+    const v = mkParse(tok, r.max);
+    return v === false || v === '' ? { bad: true } : { v: v === 'AB' ? 'AB' : String(v) };
+  };
+  const items = []; let extra = 0;
+  if (rollMode) {
+    const seen = new Set();
+    for (const [roll, tok] of pairs) {
+      const r = byRoll.get(roll);
+      if (!r) { items.push({ r: null, roll, text: tok, bad: true, why: 'no such roll no. (or it is locked)' }); continue; }
+      if (seen.has(roll)) { items.push({ r, text: tok, bad: true, why: 'roll no. given twice' }); continue; }
+      seen.add(roll); items.push({ r, text: tok, ...one(r, tok) });
+    }
+  } else {
+    const toks = String(text || '').split(/[\s,;]+/).filter(Boolean);
+    toks.forEach((tok, i) => { if (i < open.length) items.push({ r: open[i], text: tok, ...one(open[i], tok) }); else extra++; });
+  }
+  return { mode: rollMode ? 'roll' : 'order', items, extra, locked: rows.length - open.length, open: open.length };
+}
+
+function bulkSheet(rows, done) {
+  const ta = h('textarea', { class: 'mk-bulk-ta', rows: 6, placeholder: 'e.g.\n18\n20\nAB\n15\n...', autocapitalize: 'characters', autocomplete: 'off', spellcheck: 'false' });
+  const sum = h('div', { class: 'mk-bulk-sum' });
+  const list = h('div', { class: 'mk-bulk-pv' });
+  const bApply = btn('filled', 'Fill the list', () => apply(), { icon: 'check', class: 'btn-big', disabled: true });
+  let cur = null;
+  function refresh() {
+    cur = bulkParse(ta.value, rows);
+    clear(list); clear(sum);
+    const ok = cur.items.filter((i) => !i.bad && !i.skip).length, bad = cur.items.filter((i) => i.bad).length;
+    const msgs = [];
+    if (!cur.items.length) msgs.push('Type or paste the marks above.');
+    else {
+      msgs.push(`${cur.mode === 'roll' ? 'Matched by roll number' : 'In roll order'}: ${ok} ready${bad ? `, ${bad} not valid` : ''}.`);
+      if (cur.extra) msgs.push(`${cur.extra} value${cur.extra === 1 ? '' : 's'} too many: this list has only ${cur.open} student${cur.open === 1 ? '' : 's'} to fill.`);
+      if (cur.mode === 'order' && cur.items.length < cur.open) msgs.push(`${cur.open - cur.items.length} student${cur.open - cur.items.length === 1 ? '' : 's'} at the end stay empty.`);
+    }
+    if (cur.locked) msgs.push(`${cur.locked} locked student${cur.locked === 1 ? ' is' : 's are'} skipped.`);
+    sum.append(msgs.join(' '));
+    for (const i of cur.items.slice(0, 80)) {
+      list.append(h('div', { class: 'mk-bulk-row' + (i.bad ? ' bad' : '') },
+        h('span', { class: 'mk-bulk-roll' }, i.r ? (i.r.roll || '') : (i.roll || '?')),
+        h('span', { class: 'mk-bulk-name' }, i.r ? i.r.name : 'Unknown'),
+        h('b', null, i.bad ? `${i.text} ✕` : i.skip ? '–' : i.v)));
+    }
+    if (cur.items.length > 80) list.append(h('div', { class: 'mk-help' }, `... and ${cur.items.length - 80} more`));
+    bApply.disabled = !ok || bad > 0 || cur.extra > 0;
+  }
+  function apply() {
+    if (!cur || bApply.disabled) return;
+    let n = 0;
+    for (const i of cur.items) {
+      if (!i.r || i.bad || i.skip) continue;
+      i.r.input.value = i.v; i.r.input.dispatchEvent(new Event('input')); n++;
+    }
+    done(n);
+  }
+  ta.addEventListener('input', refresh);
+  setTimeout(() => ta.focus(), 320);
+  refresh();
+  return h('div', null,
+    h('h3', null, 'Bulk entry'),
+    h('div', { class: 'sub', style: { margin: '2px 0 10px' } }, 'Type or paste the marks in roll-number order, one per line or separated by space / comma. AB = absent, - = skip a student. Or write roll number and marks on each line (5 18).'),
+    ta, sum, list,
+    h('div', { class: 'sheet-actions' }, h('span', { class: 'grow' }), bApply));
+}
+
 function openMarks(t, secId) {
   const wrap = h('div', { class: 'mk-page' });
   const main = pushPage('Marks · ' + sectionText(secId), wrap);
@@ -1143,7 +1225,7 @@ function openMarks(t, secId) {
       const ab = h('button', { class: 'mk-ab', type: 'button', 'aria-label': 'Absent', title: 'Absent' }, 'AB');
       const row = h('div', { class: 'mk-row' }, h('div', { class: 'mk-roll' }, x.r || ''), h('div', { class: 'mk-name' }, h('b', null, x.n), h('small', null, 'Adm ' + x.a)), input, ab);
       if (g) input.value = locked && !seeAll ? '' : String(orig);
-      const r = { adm: x.a, max: mx, g, orig, input, row, locked };
+      const r = { adm: x.a, roll: x.r, name: x.n, max: mx, g, orig, input, row, locked };
       r.lock = (on) => {
         r.locked = on; input.disabled = on; ab.disabled = on;
         row.classList.toggle('lk', on); row.classList.toggle('ul', !on && r.orig !== '' && ul[x.a] === true);
@@ -1204,6 +1286,11 @@ function openMarks(t, secId) {
       h('div', { class: 'section-label', style: { display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' } },
         `${subName} · ${asName(st.code)} · ${grades ? 'Grade' : 'Max ' + max}`, count),
       h('div', { class: 'mk-help' }, `${grades ? 'Choose a grade' : 'Type marks'}, or tap AB for absent. ${by}.${st.rows.some((r) => r.locked) ? ' 🔒 Marks already saved are locked — ask the school office to unlock one for a correction.' : ''}`),
+      studs.length && st.rows.some((r) => !r.locked) ? h('div', { class: 'mk-bulk' },
+        btn('tonal', 'Bulk entry', async () => {
+          const n = await sheet((done) => bulkSheet(st.rows, done));
+          if (n) snackbar(`${n} mark${n === 1 ? '' : 's'} filled. Check them and tap Save.`);
+        }, { icon: 'edit_note' })) : null,
       studs.length ? h('div', { class: 'mk-list' }, st.rows.map((r) => r.row)) : messageBox('groups', 'No student of this section has this subject.'),
       saveBar);
     saveBar.append(bSave);
